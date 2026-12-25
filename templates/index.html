@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{{ brand_name }} — Dashboard</title>
+  <style>
+    :root { --bg:#0b1020; --panel:#121a30; --card:#18223d; --accent:#5865f2; --text:#eef2ff; --muted:#94a3b8; }
+    * { box-sizing:border-box; font-family:Inter,system-ui,Arial,sans-serif; }
+    body { margin:0; background:var(--bg); color:var(--text); display:flex; min-height:100vh; }
+    aside { width:260px; background:var(--panel); padding:20px; border-right:1px solid #253256; display:flex; flex-direction:column; gap:12px; }
+    .brand { font-size:20px; font-weight:800; }
+    .btn { display:inline-block; text-align:center; padding:10px 14px; border-radius:10px; border:0; background:var(--accent); color:#fff; font-weight:700; text-decoration:none; cursor:pointer; }
+    .btn.secondary { background:#243154; }
+    .guild-list { display:flex; flex-direction:column; gap:8px; overflow:auto; }
+    .guild-item { padding:10px 12px; border-radius:10px; background:var(--card); cursor:pointer; border:1px solid transparent; }
+    .guild-item.active { border-color:var(--accent); }
+    main { flex:1; padding:28px; max-width:980px; }
+    .topbar { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:22px; flex-wrap:wrap; }
+    .grid { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; margin-bottom:20px; }
+    .stat { background:var(--card); padding:16px; border-radius:12px; }
+    .box { background:var(--panel); padding:20px; border-radius:14px; border:1px solid #253256; }
+    label { display:block; font-size:13px; color:var(--muted); margin-top:12px; margin-bottom:6px; }
+    input { width:100%; padding:10px 12px; border-radius:10px; border:1px solid #2f3f6b; background:#0d1426; color:#fff; }
+    .status { margin-top:12px; font-size:14px; color:#86efac; }
+  </style>
+</head>
+<body>
+  <aside>
+    <div class="brand">⚡ {{ brand_name }}</div>
+    <a class="btn" href="{{ invite_url }}" target="_blank" rel="noopener">+ Add Bot to Server</a>
+    {% if user %}
+      <div style="font-size:13px;color:var(--muted);">Logged in as <strong>{{ user.username }}</strong></div>
+    {% else %}
+      <a class="btn secondary" href="/auth/login">Login with Discord</a>
+    {% endif %}
+    <div style="font-size:12px;color:var(--muted);margin-top:6px;">BOT SERVERS</div>
+    <div id="guildList" class="guild-list">Loading servers...</div>
+  </aside>
+
+  <main>
+    <div class="topbar">
+      <div>
+        <h1 id="guildTitle" style="margin:0;">Select a Server</h1>
+        <div id="guildMeta" style="color:var(--muted);font-size:14px;">AllRounder ticket & server panel</div>
+      </div>
+      <a class="btn secondary" href="{{ invite_url }}" target="_blank" rel="noopener">Invite {{ brand_name }}</a>
+    </div>
+
+    <div class="grid">
+      <div class="stat"><div style="color:var(--muted);font-size:12px;">ACTIVE TICKETS</div><div id="statActive" style="font-size:24px;font-weight:800;">0</div></div>
+      <div class="stat"><div style="color:var(--muted);font-size:12px;">TOTAL TICKETS</div><div id="statTotal" style="font-size:24px;font-weight:800;">0</div></div>
+      <div class="stat"><div style="color:var(--muted);font-size:12px;">SERVER ID</div><div id="statId" style="font-size:15px;font-weight:700;margin-top:6px;">—</div></div>
+    </div>
+
+    <div class="box">
+      <h3 style="margin-top:0;">🎫 Ticket System Settings</h3>
+      <label>Transcript / Log Channel ID</label>
+      <input id="logChannelId" placeholder="e.g. 123456789012345678" />
+      <label>Support Role ID</label>
+      <input id="supportRoleId" placeholder="e.g. 123456789012345678" />
+      <label>Tickets Category ID (optional)</label>
+      <input id="categoryId" placeholder="Leave blank to auto-create Tickets category" />
+      <div style="margin-top:16px;">
+        <button class="btn" onclick="saveTickets()">Save Ticket Settings</button>
+      </div>
+      <div id="saveStatus" class="status"></div>
+    </div>
+  </main>
+
+  <script>
+    let guilds = [];
+    let selected = null;
+
+    async function loadGuilds() {
+      const res = await fetch('/api/guilds');
+      const data = await res.json();
+      guilds = data.guilds || [];
+      const list = document.getElementById('guildList');
+      list.innerHTML = '';
+      if (!guilds.length) {
+        list.innerHTML = '<div style="font-size:13px;color:#94a3b8;">No servers found (check DISCORD_TOKEN).</div>';
+        return;
+      }
+      guilds.forEach((g, idx) => {
+        const el = document.createElement('div');
+        el.className = 'guild-item' + (idx === 0 ? ' active' : '');
+        el.innerHTML = `<div style="font-weight:700;">${g.name}</div><div style="font-size:12px;color:#94a3b8;">Tickets: ${g.active_tickets} open</div>`;
+        el.onclick = () => selectGuild(g.id, el);
+        list.appendChild(el);
+      });
+      selectGuild(guilds[0].id, list.firstChild);
+    }
+
+    function selectGuild(id, el) {
+      document.querySelectorAll('.guild-item').forEach(x => x.classList.remove('active'));
+      if (el) el.classList.add('active');
+      selected = guilds.find(g => g.id === id);
+      if (!selected) return;
+      document.getElementById('guildTitle').textContent = selected.name;
+      document.getElementById('guildMeta').textContent = 'Manage AllRounder ticket system for this server';
+      document.getElementById('statActive').textContent = selected.active_tickets;
+      document.getElementById('statTotal').textContent = selected.ticket_counter;
+      document.getElementById('statId').textContent = selected.id;
+      document.getElementById('logChannelId').value = selected.log_channel_id || '';
+      document.getElementById('supportRoleId').value = selected.support_role_id || '';
+      document.getElementById('categoryId').value = selected.category_id || '';
+      document.getElementById('saveStatus').textContent = '';
+    }
+
+    async function saveTickets() {
+      if (!selected) return;
+      const payload = {
+        log_channel_id: document.getElementById('logChannelId').value.trim(),
+        support_role_id: document.getElementById('supportRoleId').value.trim(),
+        category_id: document.getElementById('categoryId').value.trim(),
+      };
+      const res = await fetch(`/api/guilds/${selected.id}/tickets`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (data.ok) {
+        selected.log_channel_id = data.tickets.log_channel_id;
+        selected.support_role_id = data.tickets.support_role_id;
+        selected.category_id = data.tickets.category_id;
+        document.getElementById('saveStatus').textContent = '✓ Saved! Bot will use this config immediately.';
+      }
+    }
+
+    loadGuilds();
+  </script>
+</body>
+</html>
